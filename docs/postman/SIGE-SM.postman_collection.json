@@ -1,0 +1,407 @@
+{
+  "info": {
+    "name": "SIGE-SM API",
+    "description": "Pruebas de la API REST del Sistema de Gestión Estudiantil SIGE-SM. Ejecutar en orden.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "xsrf", "value": "" },
+    { "key": "estudianteId", "value": "" },
+    { "key": "primerEstudianteId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Autenticación",
+      "item": [
+        {
+          "name": "Obtener token CSRF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Entrega el token CSRF', () => pm.expect(pm.response.json().token).to.be.a('string'));",
+                  "pm.collectionVariables.set('xsrf', pm.cookies.get('XSRF-TOKEN'));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/auth/csrf" }
+        },
+        {
+          "name": "Login con credenciales incorrectas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Indica credenciales inválidas', () => pm.expect(pm.response.json().code).to.eql('CREDENCIALES_INVALIDAS'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"clave-incorrecta\"\n}" },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Login administrador",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('El rol es ADMIN', () => pm.expect(pm.response.json().rol).to.eql('ADMIN'));",
+                  "pm.test('Crea la cookie de sesión', () => pm.expect(pm.cookies.has('JSESSIONID')).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"Admin#2026\"\n}" },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Usuario de la sesión actual",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('La sesión expira en 30 minutos', () => pm.expect(pm.response.json().sesionExpiraEnSegundos).to.eql(1800));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/auth/me" }
+        }
+      ]
+    },
+    {
+      "name": "2. Estudiantes (CRUD)",
+      "item": [
+        {
+          "name": "GET Listar estudiantes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const lista = pm.response.json();",
+                  "pm.test('Devuelve una lista de estudiantes', () => pm.expect(lista).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Cada estudiante tiene los campos del DTO', () => pm.expect(lista[0]).to.include.keys('id', 'codigo', 'nombreCompleto', 'dni', 'correo', 'estado'));",
+                  "pm.collectionVariables.set('primerEstudianteId', lista[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/estudiantes" }
+        },
+        {
+          "name": "GET Filtrar estudiantes activos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Todos están activos', () => pm.response.json().forEach((e) => pm.expect(e.estado).to.eql('ACTIVO')));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/estudiantes?estado=ACTIVO" }
+        },
+        {
+          "name": "GET Obtener estudiante por id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Corresponde al id solicitado', () => pm.expect(String(pm.response.json().id)).to.eql(String(pm.collectionVariables.get('primerEstudianteId'))));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/estudiantes/{{primerEstudianteId}}" }
+        },
+        {
+          "name": "POST Registrar estudiante",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Incluye cabecera Location', () => pm.response.to.have.header('Location'));",
+                  "const cuerpo = pm.response.json();",
+                  "pm.test('Normaliza nombres y correo', () => {",
+                  "  pm.expect(cuerpo.nombres).to.eql('Diana Carolina');",
+                  "  pm.expect(cuerpo.correo).to.eql('diana.salas@unmsm.edu.pe');",
+                  "});",
+                  "pm.collectionVariables.set('estudianteId', cuerpo.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"20250412\",\n  \"nombres\": \"diana carolina\",\n  \"apellidoPaterno\": \"salas\",\n  \"apellidoMaterno\": \"vega\",\n  \"dni\": \"75812364\",\n  \"correo\": \"Diana.Salas@unmsm.edu.pe\",\n  \"telefono\": \"965412378\",\n  \"fechaNacimiento\": \"2006-08-21\",\n  \"facultad\": \"SISTEMAS\",\n  \"escuela\": \"Ingeniería de Sistemas\",\n  \"ciclo\": 1,\n  \"estado\": \"ACTIVO\"\n}"
+            },
+            "url": "{{baseUrl}}/api/estudiantes"
+          }
+        },
+        {
+          "name": "POST Registrar estudiante con datos inválidos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));",
+                  "const errores = pm.response.json().fieldErrors;",
+                  "pm.test('Informa el error de cada campo', () => pm.expect(errores).to.include.keys('codigo', 'dni', 'correo', 'ciclo', 'fechaNacimiento'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"99\",\n  \"nombres\": \"Ana\",\n  \"apellidoPaterno\": \"Ruiz\",\n  \"apellidoMaterno\": \"Paz\",\n  \"dni\": \"123\",\n  \"correo\": \"ana@gmail.com\",\n  \"fechaNacimiento\": \"2020-01-01\",\n  \"facultad\": \"SISTEMAS\",\n  \"escuela\": \"Software\",\n  \"ciclo\": 20,\n  \"estado\": \"ACTIVO\"\n}"
+            },
+            "url": "{{baseUrl}}/api/estudiantes"
+          }
+        },
+        {
+          "name": "POST Registrar estudiante con DNI duplicado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Señala el campo DNI', () => pm.expect(pm.response.json().fieldErrors).to.have.property('dni'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"20250413\",\n  \"nombres\": \"Pedro\",\n  \"apellidoPaterno\": \"Luna\",\n  \"apellidoMaterno\": \"Rojas\",\n  \"dni\": \"75812364\",\n  \"correo\": \"pedro.luna@unmsm.edu.pe\",\n  \"fechaNacimiento\": \"2005-02-10\",\n  \"facultad\": \"SISTEMAS\",\n  \"escuela\": \"Ingeniería de Sistemas\",\n  \"ciclo\": 1,\n  \"estado\": \"ACTIVO\"\n}"
+            },
+            "url": "{{baseUrl}}/api/estudiantes"
+          }
+        },
+        {
+          "name": "PUT Actualizar estudiante",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Actualiza el ciclo', () => pm.expect(pm.response.json().ciclo).to.eql(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"20250412\",\n  \"nombres\": \"Diana Carolina\",\n  \"apellidoPaterno\": \"Salas\",\n  \"apellidoMaterno\": \"Vega\",\n  \"dni\": \"75812364\",\n  \"correo\": \"diana.salas@unmsm.edu.pe\",\n  \"telefono\": \"965412378\",\n  \"fechaNacimiento\": \"2006-08-21\",\n  \"facultad\": \"SISTEMAS\",\n  \"escuela\": \"Ingeniería de Sistemas\",\n  \"ciclo\": 2,\n  \"estado\": \"ACTIVO\"\n}"
+            },
+            "url": "{{baseUrl}}/api/estudiantes/{{estudianteId}}"
+          }
+        },
+        {
+          "name": "DELETE Eliminar estudiante",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('Responde 204', () => pm.response.to.have.status(204));"] }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "X-XSRF-TOKEN", "value": "{{xsrf}}" }],
+            "url": "{{baseUrl}}/api/estudiantes/{{estudianteId}}"
+          }
+        },
+        {
+          "name": "GET Estudiante eliminado",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('Responde 404', () => pm.response.to.have.status(404));"] }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/estudiantes/{{estudianteId}}" }
+        },
+        {
+          "name": "POST Escritura sin token CSRF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Rechaza por CSRF', () => pm.expect(pm.response.json().code).to.eql('CSRF_INVALIDO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/api/estudiantes"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Otros recursos (GET)",
+      "item": [
+        {
+          "name": "GET Docentes",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Responde 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/docentes" }
+        },
+        {
+          "name": "GET Cursos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Incluye matriculados por curso', () => pm.expect(pm.response.json()[0]).to.have.property('matriculados'));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/cursos" }
+        },
+        {
+          "name": "GET Catálogos",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Responde 200', () => pm.response.to.have.status(200));", "pm.test('Incluye 20 facultades', () => pm.expect(pm.response.json().facultades).to.have.lengthOf(20));"] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/catalogos" }
+        },
+        {
+          "name": "GET Dashboard",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Responde 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/dashboard" }
+        }
+      ]
+    },
+    {
+      "name": "4. Cierre de sesión y control de acceso",
+      "item": [
+        {
+          "name": "POST Cerrar sesión",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Responde 204', () => pm.response.to.have.status(204));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-XSRF-TOKEN", "value": "{{xsrf}}" }],
+            "url": "{{baseUrl}}/api/auth/logout"
+          }
+        },
+        {
+          "name": "GET Estudiantes sin sesión",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/estudiantes" }
+        },
+        {
+          "name": "Renovar token CSRF",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.collectionVariables.set('xsrf', pm.cookies.get('XSRF-TOKEN'));"] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/auth/csrf" }
+        },
+        {
+          "name": "Login estudiante",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Responde 200', () => pm.response.to.have.status(200));", "pm.test('El rol es ESTUDIANTE', () => pm.expect(pm.response.json().rol).to.eql('ESTUDIANTE'));"] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrf}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"20231045\",\n  \"password\": \"72345618\"\n}" },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "GET Mis calificaciones (estudiante)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Responde 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/me/matriculas" }
+        },
+        {
+          "name": "GET Estudiantes con rol no autorizado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Responde 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Indica acceso denegado', () => pm.expect(pm.response.json().code).to.eql('ACCESO_DENEGADO'));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/estudiantes" }
+        }
+      ]
+    }
+  ]
+}

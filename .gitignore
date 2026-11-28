@@ -1,0 +1,15 @@
+node_modules/
+dist/
+target/
+backend/src/main/resources/static/
+*.log
+.env.local
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+~$*
+/*.pdf
+docs/*.docx
+docs/*.mp4

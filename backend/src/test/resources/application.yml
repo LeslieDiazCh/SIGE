@@ -1,0 +1,23 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:sigesm;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+
+server:
+  servlet:
+    session:
+      timeout: 30m
+
+app:
+  cors:
+    allowed-origins: http://localhost:5173
+  seguridad:
+    cookie-segura: false
+  datos-iniciales:
+    habilitados: true
+    admin-password: Admin#2026
